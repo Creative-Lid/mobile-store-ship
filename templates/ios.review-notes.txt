@@ -1,0 +1,26 @@
+APP REVIEW NOTES
+
+Guideline 2.1. Demo account required: NO. Leave username/password blank unless you maintain a dedicated reviewer account that is not the developer login.
+
+Sign-in: describe the real path (Sign in with Apple, Google, or email). Do not tell review to use the developer's personal account.
+
+WHAT IT IS
+TODO one paragraph. Audience. What is free vs paid.
+
+TEST DEVICES
+TODO physical devices and Simulator/Emulator notes.
+
+SETUP
+1. Launch.
+2. TODO the core free path.
+3. TODO paid path (Sandbox / license testers).
+
+PERMISSIONS
+TODO each purpose string in one line (mic, camera, location). On-device vs uploaded.
+
+IAP
+TODO product names, period, price location (Account / Play), restore, Terms and Privacy URLs.
+
+CONTACT
+operator@example.com
+https://example.com/contact

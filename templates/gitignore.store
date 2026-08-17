@@ -1,0 +1,10 @@
+# Store listing automation (secrets and generated media)
+store/.env
+store/.env.*
+!store/.env.example
+store/.auth/
+store/screenshots/**/*.png
+store/review/*
+!store/review/.gitkeep
+*.p8
+play-service-account*.json

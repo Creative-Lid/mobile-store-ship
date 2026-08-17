@@ -1,0 +1,14 @@
+{
+  "locale": "en-US",
+  "platform": "android",
+  "title": "TODO App Name",
+  "shortDescription": "TODO short description (80 chars)",
+  "fullDescription": "TODO full description",
+  "whatsNew": "TODO whats new",
+  "supportUrl": "https://example.com/contact",
+  "privacyPolicyUrl": "https://example.com/privacy",
+  "screenshotSlots": [
+    { "id": "home", "caption": "Home" }
+  ],
+  "phoneSize": { "width": 1080, "height": 1920, "label": "phone" }
+}

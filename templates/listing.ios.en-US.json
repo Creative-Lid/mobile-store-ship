@@ -1,0 +1,24 @@
+{
+  "locale": "en-US",
+  "platform": "ios",
+  "appName": "TODO App Name",
+  "subtitle": "TODO subtitle (30 chars)",
+  "promotionalText": "TODO promotional text",
+  "description": "TODO full description",
+  "keywords": "todo,keywords",
+  "whatsNew": "TODO whats new (skip on first version not yet on sale)",
+  "supportUrl": "https://example.com/contact",
+  "marketingUrl": "https://example.com/",
+  "privacyPolicyUrl": "https://example.com/privacy",
+  "reviewNotesFile": "listing/ios.review-notes.txt",
+  "demoAccountRequired": false,
+  "reviewContact": {
+    "firstName": "TODO",
+    "lastName": "TODO",
+    "email": "operator@example.com",
+    "phone": ""
+  },
+  "screenshotSlots": [
+    { "id": "home", "caption": "Home" }
+  ]
+}
