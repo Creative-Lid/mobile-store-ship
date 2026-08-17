@@ -2,23 +2,30 @@
 /**
  * Print App Store Connect version + review-submission state.
  *
- * Env (first file wins per key; later files fill gaps):
- *   STORE_ROOT/.env, STORE_ROOT/../backend/.env, cwd .env
- *   APPSTORE_CONNECT_ISSUER_ID, APPSTORE_CONNECT_KEY_ID,
- *   APPSTORE_CONNECT_PRIVATE_KEY_B64 | _PRIVATE_KEY | _PRIVATE_KEY_PATH,
- *   APPSTORE_APP_APPLE_ID
+ * Only talks to https://api.appstoreconnect.apple.com
+ * Only reads allowlisted env keys from STORE_ROOT/.env and optional DOTENV_PATH.
+ * Does not print PEM, JWT, or Authorization headers.
  *
- * Usage:
  *   STORE_ROOT=/path/to/store node scripts/asc-status.mjs
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-const ASC = "https://api.appstoreconnect.apple.com";
+const ASC_ORIGIN = "https://api.appstoreconnect.apple.com";
+const ALLOWED_KEYS = new Set([
+  "APPSTORE_CONNECT_ISSUER_ID",
+  "APPSTORE_CONNECT_KEY_ID",
+  "APPSTORE_CONNECT_PRIVATE_KEY_B64",
+  "APPSTORE_CONNECT_PRIVATE_KEY",
+  "APPSTORE_CONNECT_PRIVATE_KEY_PATH",
+  "APPSTORE_APP_APPLE_ID",
+]);
 
-function loadEnvFile(file) {
+function loadAllowlistedEnv(file) {
   if (!file || !fs.existsSync(file)) return;
+  const st = fs.statSync(file);
+  if (!st.isFile()) return;
   const text = fs.readFileSync(file, "utf8");
   for (const line of text.split("\n")) {
     const t = line.trim();
@@ -26,18 +33,26 @@ function loadEnvFile(file) {
     const eq = t.indexOf("=");
     if (eq < 1) continue;
     const k = t.slice(0, eq).trim();
+    if (!ALLOWED_KEYS.has(k)) continue;
+    if (process.env[k]) continue;
     let v = t.slice(eq + 1).trim();
-    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+    if (
+      (v.startsWith('"') && v.endsWith('"')) ||
+      (v.startsWith("'") && v.endsWith("'"))
+    ) {
       v = v.slice(1, -1);
     }
-    if (process.env[k] == null || process.env[k] === "") process.env[k] = v;
+    process.env[k] = v;
   }
 }
 
-const storeRoot = process.env.STORE_ROOT?.trim() || process.cwd();
-loadEnvFile(path.join(storeRoot, ".env"));
-loadEnvFile(path.join(storeRoot, "../backend/.env"));
-loadEnvFile(path.join(process.cwd(), ".env"));
+const storeRoot = process.env.STORE_ROOT?.trim();
+if (storeRoot) {
+  loadAllowlistedEnv(path.join(storeRoot, ".env"));
+}
+if (process.env.DOTENV_PATH?.trim()) {
+  loadAllowlistedEnv(process.env.DOTENV_PATH.trim());
+}
 
 function loadPem() {
   const b64 = process.env.APPSTORE_CONNECT_PRIVATE_KEY_B64?.trim();
@@ -45,8 +60,15 @@ function loadPem() {
   const pem = process.env.APPSTORE_CONNECT_PRIVATE_KEY?.trim();
   if (pem) return pem.replace(/\\n/g, "\n");
   const p = process.env.APPSTORE_CONNECT_PRIVATE_KEY_PATH?.trim();
-  if (p && fs.existsSync(p)) return fs.readFileSync(p, "utf8");
-  throw new Error("Missing App Store Connect private key env");
+  if (!p) throw new Error("Missing App Store Connect private key env");
+  const resolved = path.resolve(p);
+  if (resolved.includes("..") || !resolved.endsWith(".p8")) {
+    throw new Error("APPSTORE_CONNECT_PRIVATE_KEY_PATH must be a .p8 file");
+  }
+  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
+    throw new Error("APPSTORE_CONNECT_PRIVATE_KEY_PATH is not a file");
+  }
+  return fs.readFileSync(resolved, "utf8");
 }
 
 function makeToken() {
@@ -69,18 +91,32 @@ function makeToken() {
 }
 
 async function asc(pathname) {
-  const res = await fetch(`${ASC}${pathname}`, {
+  if (!pathname.startsWith("/v1/") || pathname.includes("://") || pathname.includes("..")) {
+    throw new Error("Refusing non /v1/ App Store Connect path");
+  }
+  const url = new URL(pathname, ASC_ORIGIN);
+  if (url.origin !== ASC_ORIGIN) {
+    throw new Error("Refusing non-App Store Connect host");
+  }
+  const res = await fetch(url, {
     headers: { Authorization: `Bearer ${makeToken()}`, Accept: "application/json" },
   });
-  const json = await res.json();
+  const text = await res.text();
+  let json;
+  try {
+    json = text ? JSON.parse(text) : {};
+  } catch {
+    throw new Error(`${pathname} → ${res.status}: non-JSON response`);
+  }
   if (!res.ok) {
-    throw new Error(`${pathname} → ${res.status}: ${JSON.stringify(json).slice(0, 400)}`);
+    const err = json.errors?.[0]?.detail || json.errors?.[0]?.title || `HTTP ${res.status}`;
+    throw new Error(`${pathname} → ${res.status}: ${String(err).slice(0, 200)}`);
   }
   return json;
 }
 
 const appId = process.env.APPSTORE_APP_APPLE_ID?.trim();
-if (!appId) throw new Error("Missing APPSTORE_APP_APPLE_ID");
+if (!appId || !/^\d+$/.test(appId)) throw new Error("APPSTORE_APP_APPLE_ID must be numeric");
 
 const versions = await asc(`/v1/apps/${appId}/appStoreVersions?filter[platform]=IOS&limit=5`);
 for (const v of versions.data || []) {
@@ -100,8 +136,8 @@ if (latest) {
     const review = await asc(`/v1/appStoreVersions/${latest.id}/appStoreReviewDetail`);
     const a = review.data?.attributes || {};
     console.log(
-      "reviewContact",
-      a.contactEmail,
+      "reviewContactSet",
+      Boolean(a.contactEmail),
       "demoRequired=" + a.demoAccountRequired,
       "demoNameSet=" + Boolean(a.demoAccountName),
     );
